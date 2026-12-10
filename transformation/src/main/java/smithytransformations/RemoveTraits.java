@@ -31,9 +31,13 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Strips traits off every shape in the model.
+ * Strips traits off shapes, either model-wide or per shape.
  *
- * <p>Configured by the {@code smithytransformations#removeTraits} metadata key, whose shape (and therefore whose
+ * <p>Per shape: a shape carrying {@code @removeTraits([...])} loses the listed traits. Only that
+ * shape is touched — not its members, not other shapes with the same traits — so it's meant to be
+ * {@code apply}-ed to a specific shape (or member) you don't own.
+ *
+ * <p>Model-wide: configured by the {@code smithytransformations#removeTraits} metadata key, whose shape (and therefore whose
  * validation) is declared with {@code @metadata} in {@code smithytransformations.smithy}. Metadata
  * rather than a trait, because the transformation is model-wide and has no shape to attach itself
  * to.
@@ -56,26 +60,36 @@ public final class RemoveTraits implements ProjectionTransformer {
     public Model transform(TransformContext context) {
         Model model = context.getModel();
 
-        Node selectorsNode = model.getMetadataProperty(METADATA_KEY).orElse(null);
-        if (selectorsNode == null) {
-            return model;
-        }
-
         // Resolve the selectors up front: every match is a trait definition shape whose
         // id we then strip wherever it is applied.
-        Set<ShapeId> ids = new HashSet<>();
-        for (String selector : selectorsNode.expectArrayNode().getElementsAs(StringNode::getValue)) {
-            for (Shape match : Selector.parse(selector).select(model)) {
-                ids.add(match.getId());
+        Set<ShapeId> globalIds = new HashSet<>();
+        Node selectorsNode = model.getMetadataProperty(METADATA_KEY).orElse(null);
+        if (selectorsNode != null) {
+            for (String selector : selectorsNode.expectArrayNode().getElementsAs(StringNode::getValue)) {
+                for (Shape match : Selector.parse(selector).select(model)) {
+                    globalIds.add(match.getId());
+                }
             }
         }
 
-        if (ids.isEmpty()) {
+        boolean anyLocal = model.getShapesWithTrait(RemoveTraitsTrait.class)
+            .stream()
+            .anyMatch(shape -> !shape.expectTrait(RemoveTraitsTrait.class).getValues().isEmpty());
+
+        if (globalIds.isEmpty() && !anyLocal) {
             return model;
         }
 
+        // The predicate sees each shape as it was in the input model, so a shape's own
+        // @removeTraits is still visible even if a global selector strips that trait too.
         return ModelTransformer.create().removeTraitsIf(
             model,
-            (Shape shape, Trait trait) -> ids.contains(trait.toShapeId()));
+            (Shape shape, Trait trait) -> {
+                ShapeId id = trait.toShapeId();
+                return globalIds.contains(id)
+                    || shape.getTrait(RemoveTraitsTrait.class)
+                        .map(local -> local.getValues().contains(id))
+                        .orElse(false);
+            });
     }
 }

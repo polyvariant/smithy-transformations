@@ -38,14 +38,27 @@ map TraitMap {
 
 /// Selectors matching the trait definition shapes whose traits should be stripped off
 /// every shape in the model, e.g. `[trait|trait][id|namespace = 'smithy.rules']`.
+///
+/// Named with a suffix because shape ids are unique case-insensitively, and
+/// `smithytransformations#removeTraits` is the trait below.
 @metadata(key: "smithytransformations#removeTraits")
-list RemoveTraits {
+list RemoveTraitsMetadata {
     member: RemoveTraitsSelector
 }
 
 @private
 @length(min: 1)
 string RemoveTraitsSelector
+
+/// Removes the listed traits from the shape this trait is applied to.
+///
+/// Only the shape itself is affected: its members, and other shapes carrying the same
+/// traits, are left alone. Traits that aren't applied to the shape are ignored.
+@trait
+list removeTraits {
+    @idRef(failWhenMissing: true, selector: "[trait|trait]")
+    member: String
+}
 
 /// Adds the listed error shapes to the operation or service this trait is applied to.
 @trait(selector: ":is(operation, service)")
