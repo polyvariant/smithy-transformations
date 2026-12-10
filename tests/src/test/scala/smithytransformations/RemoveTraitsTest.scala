@@ -301,6 +301,171 @@ class RemoveTraitsTest extends FunSuite {
     }
   }
 
+  test("trait: removes the listed traits from the shape it's applied to") {
+    transformationComparisonTestMulti(
+      input = Seq(
+        customTraits,
+        """|$version: "2"
+           |
+           |namespace example
+           |
+           |use custom#alpha
+           |use custom#beta
+           |use smithytransformations#removeTraits
+           |
+           |@alpha
+           |@beta
+           |structure MyStruct {
+           |    @alpha
+           |    original: String
+           |}
+           |
+           |@alpha
+           |structure Other {}
+           |
+           |apply MyStruct @removeTraits([alpha])
+           |""".stripMargin,
+      ),
+      expected = Seq(
+        customTraits,
+        """|$version: "2"
+           |
+           |namespace example
+           |
+           |use custom#alpha
+           |use custom#beta
+           |use smithytransformations#removeTraits
+           |
+           |@beta
+           |@removeTraits([alpha])
+           |structure MyStruct {
+           |    @alpha
+           |    original: String
+           |}
+           |
+           |@alpha
+           |structure Other {}
+           |""".stripMargin,
+      ),
+    )
+  }
+
+  test("trait: can target a member") {
+    transformationComparisonTestMulti(
+      input = Seq(
+        customTraits,
+        """|$version: "2"
+           |
+           |namespace example
+           |
+           |use custom#alpha
+           |use smithytransformations#removeTraits
+           |
+           |@alpha
+           |structure MyStruct {
+           |    @alpha
+           |    original: String
+           |}
+           |
+           |apply MyStruct$original @removeTraits([alpha])
+           |""".stripMargin,
+      ),
+      expected = Seq(
+        customTraits,
+        """|$version: "2"
+           |
+           |namespace example
+           |
+           |use custom#alpha
+           |use smithytransformations#removeTraits
+           |
+           |@alpha
+           |structure MyStruct {
+           |    @removeTraits([alpha])
+           |    original: String
+           |}
+           |""".stripMargin,
+      ),
+    )
+  }
+
+  test("trait: combines with the metadata selectors") {
+    transformationComparisonTestMulti(
+      input = Seq(
+        customTraits,
+        """|$version: "2"
+           |
+           |metadata "smithytransformations#removeTraits" = ["[id = 'custom#beta']"]
+           |
+           |namespace example
+           |
+           |use custom#alpha
+           |use custom#beta
+           |use smithytransformations#removeTraits
+           |
+           |@alpha
+           |@beta
+           |@removeTraits([alpha])
+           |structure MyStruct {}
+           |
+           |@alpha
+           |@beta
+           |structure Other {}
+           |""".stripMargin,
+      ),
+      expected = Seq(
+        customTraits,
+        """|$version: "2"
+           |
+           |metadata "smithytransformations#removeTraits" = ["[id = 'custom#beta']"]
+           |
+           |namespace example
+           |
+           |use custom#alpha
+           |use smithytransformations#removeTraits
+           |
+           |@removeTraits([alpha])
+           |structure MyStruct {}
+           |
+           |@alpha
+           |structure Other {}
+           |""".stripMargin,
+      ),
+    )
+  }
+
+  test("trait: listing a trait the shape doesn't carry is a no-op") {
+    val model =
+      """|$version: "2"
+         |
+         |namespace example
+         |
+         |use smithytransformations#removeTraits
+         |
+         |@removeTraits([sensitive])
+         |@documentation("kept")
+         |structure MyStruct {}
+         |""".stripMargin
+    transformationComparisonTest(input = model, expected = model)
+  }
+
+  test("trait validation: entries must be trait shapes") {
+    val errors = validationErrorsFor(
+      """|$version: "2"
+         |
+         |namespace example
+         |
+         |use smithytransformations#removeTraits
+         |
+         |@removeTraits([NotATrait])
+         |structure MyStruct {}
+         |
+         |structure NotATrait {}
+         |""".stripMargin
+    )
+    assert(errors.exists(_.contains("NotATrait")), errors.mkString("\n"))
+  }
+
   private val customTraits =
     """|$version: "2"
        |

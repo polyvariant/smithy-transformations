@@ -10,7 +10,7 @@ Currently provides:
 - [`@removeMembers`](#removemembers) — detach members from an existing aggregate shape.
 - [`@addErrors`](#adderrors) — append errors to an existing operation or service.
 - [`@removeErrors`](#removeerrors) — detach errors from an existing operation or service.
-- [`removeTraits`](#removetraits) — strip traits matching a selector off every shape in the model.
+- [`removeTraits`](#removetraits) — strip traits off a specific shape (`@removeTraits`), or off every shape in the model (selector metadata).
 
 These exist as a workaround / replacement for [smithy-lang/smithy#3105](https://github.com/smithy-lang/smithy/issues/3105).
 
@@ -245,7 +245,46 @@ One asymmetry worth knowing: removing an error from an *operation* cannot cancel
 
 ## `removeTraits`
 
-Unlike the others, this one isn't driven by a trait — it's model-wide, so there's no shape to attach it to. It's configured by the `smithytransformations#removeTraits` metadata key, whose type is declared with Smithy's [`@metadata` trait](https://smithy.io/2.0/spec/model.html#metadata-trait), so the value is validated as part of loading the model.
+This transformer works at two scopes: a single shape, via the `@removeTraits` trait, or the whole model, via metadata. Both can be used together.
+
+### On a specific shape
+
+Given an upstream shape carrying traits you don't want:
+
+```smithy
+// upstream.smithy — provided by someone else
+$version: "2"
+
+namespace example
+
+@alloy#dataExamples([{ json: {} }])
+structure Foo {
+    @documentation("noisy")
+    bar: String
+}
+```
+
+attach `@removeTraits` to detach them:
+
+```smithy
+// ours.smithy
+$version: "2"
+
+namespace example
+
+use smithytransformations#removeTraits
+
+apply Foo @removeTraits([alloy#dataExamples])
+apply Foo$bar @removeTraits([documentation])
+```
+
+After the `removeTraits` transformer runs, `Foo` no longer has `@alloy#dataExamples`, and its `bar` member no longer has `@documentation`. Entries are trait shape ids, validated to exist and to be trait definitions.
+
+Only the shape the trait is applied to is affected: applying it to a structure doesn't touch the structure's members (apply it to the member instead), nor any other shape carrying the same trait. Listing a trait the shape doesn't have is ignored rather than an error.
+
+### Model-wide
+
+The model-wide form isn't driven by a trait, since there's no shape to attach it to. It's configured by the `smithytransformations#removeTraits` metadata key, whose type is declared with Smithy's [`@metadata` trait](https://smithy.io/2.0/spec/model.html#metadata-trait), so the value is validated as part of loading the model.
 
 Metadata keys are plain strings — Smithy attaches no namespace meaning to the `#`. It's qualified here purely to avoid collisions: metadata is merged across every model loaded together, so a bare `removeTraits` would clash with any other library that picked the same word. (The transformer's *name*, used in `smithy4sModelTransformers` and `smithy-build.json`, is just `removeTraits`.)
 
